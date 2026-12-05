@@ -1,0 +1,11 @@
+[project]
+name = "llama-2"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "sentencepiece>=0.2.3",
+    "torch>=2.15.0",
+    "tqdm>=4.70.1",
+]
