@@ -23,7 +23,7 @@ class LLaMA:
             assert len(checkpoints) > 0 , "No checkpoints file found"
             chk_path = checkpoints[0]
             print(f'Loading checkpoint {chk_path}')
-            checkpoint = torch.load(chk_path,map_location="cpu")
+            checkpoint = torch.load(chk_path,map_location="cpu",mmap=True)
             print(f'Loaded checkpoint in {(time.time() - prev_time): .2f}s')
             prev_time = time.time()
             
@@ -77,9 +77,9 @@ class LLaMA:
         eos_reached = torch.tensor([False]* batch_size,device=device)
         prompt_tokens_mask = tokens != pad_id
         
-        for cur_pos in tqdm(range(1,total_len),desc='Generating tokens'):
+        for cur_pos in tqdm(range(0,total_len - 1),desc='Generating tokens'):
             with torch.no_grad():
-                logits = self.model.forward(tokens[:,cur_pos-1:cur_pos],cur_pos)
+                logits = self.model.forward(tokens[:,cur_pos:cur_pos+1],cur_pos)
             if temperature > 0 :
                 probs = torch.softmax(logits[:,-1] / temperature, dim = -1)
                 next_token = self._sample_top_p(probs,top_p)
@@ -88,10 +88,10 @@ class LLaMA:
                 
             next_token = next_token.reshape(-1)
             
-            next_token = torch.where(prompt_tokens_mask[:,cur_pos], tokens[:,cur_pos],next_token)
-            tokens[:,cur_pos] = next_token
+            next_token = torch.where(prompt_tokens_mask[:,cur_pos+1], tokens[:,cur_pos+1],next_token)
+            tokens[:,cur_pos+1] = next_token
             
-            eos_reached |= (~prompt_tokens_mask[:,cur_pos]) & (next_token == self.tokenizer.eos_id())
+            eos_reached |= (~prompt_tokens_mask[:,cur_pos+1]) & (next_token == self.tokenizer.eos_id())
             if all(eos_reached):
                 break
         
@@ -129,24 +129,24 @@ if __name__ == "__main__":
     
     prompts = [
         "The capital of France is",
+        "The chemical symbol for gold is",
         "Once upon a time, in a small village by the sea,",
-        "The three most important inventions of the 20th century were",
-        "A good recipe for banana bread requires the following ingredients:",
         "def factorial(n):",
-        "The main difference between Python and JavaScript is",
+        "Photosynthesis is the process by which",
+        "The main difference between Python and JavaScript is",  
     ]
     
     model = LLaMA.build(
         checkpoints_dir='llama-2-7b/',
-        tokenizer_path='tokenizer.model',
+        tokenizer_path='llama-2-7b/tokenizer.model',
         load_model=True,
-        max_seq_len=1024,
+        max_seq_len=512,
         max_batch_size=len(prompts),
         device=device
     )            
     
     # Inference the model
-    out_tokens , out_text = (model.text_completion(prompts,max_gen_len=64))
+    out_tokens , out_text = (model.text_completion(prompts,max_gen_len=32))
     assert len(out_text) == len(prompts)
     for i in range(len(out_text)):
         print(f'{out_text[i]}')
